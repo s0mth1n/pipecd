@@ -113,7 +113,13 @@ func (h *authHandler) handleCallback(w http.ResponseWriter, r *http.Request) {
 		zap.String("project-role", user.Role.String()),
 	)
 
-	http.SetCookie(w, makeTokenCookie(signedToken, true))
+	h.finishLogin(w, r, signedToken)
+}
+
+// finishLogin hands the signed token to the browser and returns it to the root
+// path. Both cookies it writes follow the same --insecure-cookie setting.
+func (h *authHandler) finishLogin(w http.ResponseWriter, r *http.Request, signedToken string) {
+	h.setTokenCookie(w, signedToken)
 	http.SetCookie(w, makeExpiredStateCookie(h.secureCookie))
 	http.Redirect(w, r, rootPath, http.StatusFound)
 }
