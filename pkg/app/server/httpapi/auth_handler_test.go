@@ -13,3 +13,64 @@
 // limitations under the License.
 
 package httpapi
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/pipe-cd/pipecd/pkg/jwt"
+)
+
+func TestAuthHandlerFinishLogin(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		secureCookie bool
+		wantSecure   bool
+	}{
+		{
+			name:         "secure cookie",
+			secureCookie: true,
+			wantSecure:   true,
+		},
+		{
+			name:         "insecure cookie",
+			secureCookie: false,
+			wantSecure:   false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := &authHandler{secureCookie: tt.secureCookie}
+			w := httptest.NewRecorder()
+
+			r := httptest.NewRequest(http.MethodGet, callbackPath, nil)
+			h.finishLogin(w, r, "signed-token")
+
+			cookies := w.Result().Cookies()
+			assert.Len(t, cookies, 2)
+			assert.Equal(t, jwt.SignedTokenKey, cookies[0].Name)
+			assert.Equal(t, "signed-token", cookies[0].Value)
+			assert.Equal(t, tt.wantSecure, cookies[0].Secure)
+			assert.True(t, cookies[0].HttpOnly)
+			assert.Equal(t, rootPath, cookies[0].Path)
+
+			// The state cookie is cleared on the same response and follows the
+			// same setting, so the two cookies cannot disagree.
+			assert.Equal(t, stateCookieKey, cookies[1].Name)
+			assert.Equal(t, tt.wantSecure, cookies[1].Secure)
+			assert.Equal(t, w.Code, http.StatusFound)
+			assert.Equal(t, rootPath, w.Header().Get("Location"))
+
+			// A browser only sends the cookie back over plain HTTP when the
+			// Secure attribute is absent, which is what --insecure-cookie asks for.
+			assert.Equal(t, tt.wantSecure, strings.Contains(w.Header().Get("Set-Cookie"), "; Secure"))
+		})
+	}
+}
