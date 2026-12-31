@@ -80,7 +80,7 @@ pipectl version
 > - "OS: `linux` or `darwin`"
 > - "ARCH: `amd64` or `arm64`"
 >
->You can check all releases on the [Pipecd Releases](https://github.com/pipe-cd/pipecd/releases) page.
+>You can check all releases on the [PipeCD Releases](https://github.com/pipe-cd/pipecd/releases) page.
 
 For more options of installing pipectl, checkout installing pipectl(link)
 
@@ -226,7 +226,7 @@ spec:
 
 Once your configuration is updated and validated, you're ready to install the pipedv1 binary. You can install the latest stable or any specific release of `pipedv1` depending on your deployment needs.
 
-All official builds are published under the [Pipecd Releases](https://github.com/pipe-cd/pipecd/releases) page.
+All official builds are published under the [PipeCD Releases](https://github.com/pipe-cd/pipecd/releases) page.
 
 Example:
 
@@ -263,13 +263,13 @@ curl -Lo ./piped https://github.com/pipe-cd/pipecd/releases/download/pipedv1%2Fe
 chmod +x ./piped
 
 # Run piped binary
-./piped piped --config-file=<PATH_TO_PIPEDV1_CONFIG_FILE> --tools-dir=/tmp/piped-bin
+./piped run --config-file=<PATH_TO_PIPEDV1_CONFIG_FILE> --tools-dir=/tmp/piped-bin
 ```
 
 If your Control Plane is running locally, append the `--insecure=true` flag to skip TLS certificate verification:
 
 ```bash
-./piped piped --config-file=<PATH_TO_PIPEDV1_CONFIG_FILE> --tools-dir=/tmp/piped-bin --insecure=true
+./piped run --config-file=<PATH_TO_PIPEDV1_CONFIG_FILE> --tools-dir=/tmp/piped-bin --insecure=true
 ```
 
 ### Option 3 - Run `pipedv1` as a Container
