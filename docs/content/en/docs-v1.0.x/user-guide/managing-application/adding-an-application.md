@@ -17,7 +17,7 @@ Starting PipeCD v1, you can deploy virtually any application on your desired pla
 
 You have to **prepare a configuration file** which contains your application configuration and store that file in the Git repository which your `piped` is watching first to enable adding a new application this way. The application configuration file name must be suffixed by `.pipecd.yaml` because the `piped` agent periodically checks for files with this suffix.
 
-> **Note:** Make sure that your Application Repository is listed in your `piped` configuration file. See the [`piped` Configuration reference](../managing-piped/configuration-reference/#gitrepository:~:text=No-,repositories,-%5B%5DRepository) for more details.
+> **Note:** Make sure that your Application Repository is listed in your `piped` configuration file. See the [`piped` Configuration reference](../managing-piped/configuration-reference/#pipedrepository) for more details.
 
 The application configuration depends on the plugin that you are using for your deployment. Below is an example of what an application configuration file (app.pipecd.yaml) will look like. Please see [Plugins](../../concepts/#plugins) and [Application Configuration](../../concepts/#application-configuration) for more details on how to configure your `app.pipecd.yaml` in accordance with the plugin that you plan to use.
 <!-- [Plugins](../../plugins) (Directory to be created alongside user-guide in the future) -->

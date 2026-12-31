@@ -14,7 +14,7 @@ An application directory contains an **application configuration file** as well 
 The `piped` periodically checks the new commits and fetches the needed manifests from those repositories for executing the deployment.
 
 A single `piped` can be configured to handle one or more Git repositories.
-In order to enable a new Git repository, add a new [GitRepository](../configuration-reference/#gitrepository) block to the `repositories` field in the `piped` configuration file.
+In order to enable a new Git repository, add a new [PipedRepository](./configuration-reference/#pipedrepository) block to the `repositories` field in the `piped` configuration file.
 
 For example, in the following snippet, `piped` will take the `master` branch of [pipe-cd/examples](https://github.com/pipe-cd/examples) repository as a target Git repository for deployments.
 
@@ -38,6 +38,6 @@ helm install dev-piped pipecd/piped --version={VERSION} \
   --set-file secret.data.ssh-key={PATH_TO_PRIVATE_SSH_KEY_FILE}
 ```
 
-You can see the [git configuration reference](../configuration-reference/#git) to learn more about the configurable fields.
+You can see the [git configuration reference](./configuration-reference/#pipedgit) to learn more about the configurable fields.
 
 Currently, `piped` allows configuring only one private SSH key for all specified git repositories. For working with multiple repositories, you either have to configure the same SSH key for all of those private repositories, or use separate `piped`s for each repository. We are working on adding support for multiple SSH keys for a single `piped`.
