@@ -15,13 +15,20 @@
 package appconfigreporter
 
 import (
+	"context"
+	"errors"
+	"io/fs"
 	"testing"
 	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
 
+	"github.com/pipe-cd/pipecd/pkg/app/server/service/pipedservice"
 	"github.com/pipe-cd/pipecd/pkg/config"
+	"github.com/pipe-cd/pipecd/pkg/git"
 	"github.com/pipe-cd/pipecd/pkg/model"
 )
 
@@ -391,4 +398,44 @@ spec:
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+type fakeAPIClient struct {
+	apiClient
+	err     error
+	reports int
+}
+
+func (f *fakeAPIClient) ReportUnregisteredApplicationConfigurations(_ context.Context, _ *pipedservice.ReportUnregisteredApplicationConfigurationsRequest, _ ...grpc.CallOption) (*pipedservice.ReportUnregisteredApplicationConfigurationsResponse, error) {
+	f.reports++
+	return &pipedservice.ReportUnregisteredApplicationConfigurationsResponse{}, f.err
+}
+
+func TestReporter_updateUnregisteredApps_retryZeroResult(t *testing.T) {
+	t.Parallel()
+
+	client := &fakeAPIClient{err: errors.New("unavailable")}
+	r := &Reporter{
+		apiClient:         client,
+		applicationLister: &fakeApplicationLister{},
+		config:            &config.PipedSpec{},
+		fileSystem:        fstest.MapFS{"path/to/repo-1": &fstest.MapFile{Mode: fs.ModeDir}},
+		gitRepos: map[string]git.Repo{
+			"repo-1": git.NewRepo("path/to/repo-1", "", "", "", nil),
+		},
+		logger: zap.NewNop(),
+	}
+
+	// The control plane still has the old result because it could not be reached.
+	require.Error(t, r.updateUnregisteredApps(context.Background()))
+	assert.Equal(t, 1, client.reports)
+
+	// So the zero result must be reported again.
+	client.err = nil
+	require.NoError(t, r.updateUnregisteredApps(context.Background()))
+	assert.Equal(t, 2, client.reports)
+
+	// Nothing to report anymore because the control plane knows it.
+	require.NoError(t, r.updateUnregisteredApps(context.Background()))
+	assert.Equal(t, 2, client.reports)
 }

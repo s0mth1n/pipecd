@@ -208,13 +208,8 @@ func (r *Reporter) updateUnregisteredApps(ctx context.Context) error {
 
 	// Even if the result is zero, we need to report at least once.
 	// However, it should return after the second time which is unnecessary.
-	if len(unregisteredApps) == 0 {
-		if r.sweptUnregisteredApps {
-			return nil
-		}
-		r.sweptUnregisteredApps = true
-	} else {
-		r.sweptUnregisteredApps = false
+	if len(unregisteredApps) == 0 && r.sweptUnregisteredApps {
+		return nil
 	}
 
 	_, err := r.apiClient.ReportUnregisteredApplicationConfigurations(
@@ -226,6 +221,9 @@ func (r *Reporter) updateUnregisteredApps(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to put the latest unregistered application configurations: %w", err)
 	}
+
+	// This must be updated after the report succeeded, otherwise the zero result would never be reported again.
+	r.sweptUnregisteredApps = len(unregisteredApps) == 0
 	return nil
 }
 
