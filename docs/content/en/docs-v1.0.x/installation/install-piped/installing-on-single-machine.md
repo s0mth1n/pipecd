@@ -51,7 +51,7 @@ spec:
       remote: git@github.com:{GIT_ORG}/{GIT_REPO}.git
       branch: {GIT_BRANCH}
   syncInterval: 1m
-  plugins: {}
+  plugins: []
 ```
 
 See [Configuration reference](../../../user-guide/managing-piped/configuration-reference/) for the full configuration.

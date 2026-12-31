@@ -46,13 +46,15 @@ spec:
       remote: git@github.com:{GIT_ORG}/{GIT_REPO}.git
       branch: {GIT_BRANCH}
   syncInterval: 1m
-  plugins: {}
+  plugins: []
 ```
 
 >**Note:**
 > `piped`'s plugins are versioned independently from PipeCD. See the [latest releases](https://github.com/pipe-cd/pipecd/releases) for more information.
 >
 >We now also have a repository for community built plugins. See the [Community plugins repository on GitHub](https://github.com/pipe-cd/community-plugins)  to know more.
+
+<!-- markdownlint-disable MD025 -- the "#" lines in the tabs below are shell comments, not headings -->
 
 ## In the cluster-wide mode
 
