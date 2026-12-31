@@ -964,6 +964,150 @@ Plan: 2 to add, 0 to change, 1 to destroy.`,
     }`,
 		},
 		{
+			name: "heredoc in a list ends with a comma",
+			details: `  # helm_release.app will be created
+  + resource "helm_release" "app" {
+      + name   = "app"
+      + values = [
+          + <<-EOT
+                args:
+                  - --verbose
+            EOT,
+          + <<-EOT
+                hosts:
+                  - example.com
+            EOT,
+        ]
+      + wait   = true
+    }`,
+			want: `  # helm_release.app will be created
++   resource "helm_release" "app" {
++       name   = "app"
++       values = [
++           <<-EOT
+                args:
+                  - --verbose
+            EOT,
++           <<-EOT
+                hosts:
+                  - example.com
+            EOT,
+        ]
++       wait   = true
+    }`,
+		},
+		{
+			name: "changed lines of a heredoc and unknown new value",
+			details: `  ~ resource "terraform_data" "c_config" {
+      ~ input  = <<-EOT
+            server:
+          -   port: 80
+          +   port: 8080
+            users:
+              - alice
+        EOT
+      ~ output = <<-EOT
+            users:
+              - alice
+        EOT -> (known after apply)
+    }
+
+  + resource "terraform_data" "z_new" {
+      + input  = "brand new"
+    }`,
+			want: `  ~ resource "terraform_data" "c_config" {
+      ~ input  = <<-EOT
+            server:
+-             port: 80
++             port: 8080
+            users:
+              - alice
+        EOT
+      ~ output = <<-EOT
+            users:
+              - alice
+        EOT -> (known after apply)
+    }
+
++   resource "terraform_data" "z_new" {
++       input  = "brand new"
+    }`,
+		},
+		{
+			name: "heredoc that forces replacement",
+			details: `-/+ resource "demo_instance" "g_web" {
+      ~ user_data = <<-EOT # forces replacement
+            packages:
+              - nginx
+          +   - redis
+        EOT
+    }`,
+			want: `-/+ resource "demo_instance" "g_web" {
+      ~ user_data = <<-EOT # forces replacement
+            packages:
+              - nginx
++             - redis
+        EOT
+    }`,
+		},
+		{
+			name: "heredoc of an unchanged list element",
+			details: `      ~ input  = [
+            <<-EOT
+                - alpha
+                - beta
+            EOT,
+          + "extra",
+        ]`,
+			want: `      ~ input  = [
+            <<-EOT
+                - alpha
+                - beta
+            EOT,
++           "extra",
+        ]`,
+		},
+		{
+			name: "heredoc of Terraform 0.13",
+			details: `-/+ resource "null_resource" "web" {
+      ~ triggers = { # forces replacement
+          ~ "user_data" = <<~EOT
+                packages:
+                  - nginx
+              +   - redis
+            EOT
+        }
+    }`,
+			want: `-/+ resource "null_resource" "web" {
+      ~ triggers = { # forces replacement
+          ~ "user_data" = <<~EOT
+                packages:
+                  - nginx
++                 - redis
+            EOT
+        }
+    }`,
+		},
+		{
+			name: "heredoc of a deleted value ends with null",
+			details: `  # local_file.old will be destroyed
+  - resource "local_file" "old" {
+      - content  = <<-EOT
+            packages:
+              - nginx
+        EOT -> null
+      - filename = "old.yaml" -> null
+    }`,
+			want: `  # local_file.old will be destroyed
+-   resource "local_file" "old" {
+-       content  = <<-EOT
+            packages:
+              - nginx
+        EOT -> null
+-       filename = "old.yaml" -> null
+    }`,
+		},
+		{
 			name: "a marker without a following space is not a change marker",
 			details: `  +not-a-marker
   text with - inside

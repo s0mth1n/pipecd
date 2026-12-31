@@ -420,33 +420,54 @@ func generateTerraformShortPlanDetails(details string) (string, error) {
 var terraformChangeMarkers = []string{"-/+", "+/-", "+", "-"}
 
 // terraformHeredocStart matches the start of a heredoc value in a plan, such
-// as `user_data = <<-EOT`, and captures the delimiter that ends it.
-var terraformHeredocStart = regexp.MustCompile(`<<-?([A-Za-z_][A-Za-z0-9_]*)\s*$`)
+// as `user_data = <<-EOT` or `user_data = <<-EOT # forces replacement`, and
+// captures the delimiter that ends it. Terraform 0.13 writes "<<~" instead of "<<-".
+var terraformHeredocStart = regexp.MustCompile(`<<[-~]?([A-Za-z_][A-Za-z0-9_]*)(?: # forces replacement)?\s*$`)
+
+// isTerraformHeredocEnd reports whether the line ends a heredoc value. Terraform
+// puts "," after the delimiter of a list element, and " -> null" or
+// " -> (known after apply)" after the delimiter of a value that goes away.
+func isTerraformHeredocEnd(line, delimiter string) bool {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(line), delimiter)
+	return ok && (rest == "" || rest == "," || strings.HasPrefix(rest, " -> "))
+}
 
 // terraformPlanToDiff rewrites a Terraform plan so that GitHub renders its
 // added and removed lines in color inside a "diff" code block. GitHub colors a
 // line only when its first character is "+" or "-", but Terraform indents the
 // marker, so the marker is moved to the start of the line and the indentation
 // is kept after it. Lines without a marker, such as "~" updates and "#"
-// comments, are returned unchanged. Lines inside a heredoc value are returned
-// unchanged as well, because their content is literal and a YAML list item
-// such as "- nginx" is not a change marker.
+// comments, are returned unchanged. Inside a heredoc value only the marker of a
+// changed line is moved, because the rest is literal content and a YAML list
+// item such as "- nginx" is not a change marker.
 func terraformPlanToDiff(details string) string {
 	var (
 		lines            = strings.Split(details, "\n")
 		heredocDelimiter string
+		// The column of the marker of a changed line inside the heredoc value.
+		heredocMarker int
 	)
 	for i, line := range lines {
 		trimmed := strings.TrimLeft(line, " ")
 
 		if heredocDelimiter != "" {
-			if trimmed == heredocDelimiter {
+			if isTerraformHeredocEnd(line, heredocDelimiter) {
 				heredocDelimiter = ""
+				continue
+			}
+			// Terraform puts the marker of a changed line in a fixed column, and spaces
+			// there for an unchanged one. Anything after that column is literal content.
+			if indent := len(line) - len(trimmed); indent == heredocMarker && (strings.HasPrefix(trimmed, "+ ") || strings.HasPrefix(trimmed, "- ")) {
+				lines[i] = trimmed[:1] + line[:indent] + trimmed[1:]
 			}
 			continue
 		}
 		if m := terraformHeredocStart.FindStringSubmatch(line); m != nil {
 			heredocDelimiter = m[1]
+			heredocMarker = len(line) - len(trimmed) + 4
+			if !strings.HasPrefix(trimmed, "~ ") && !strings.HasPrefix(trimmed, "+ ") && !strings.HasPrefix(trimmed, "- ") {
+				heredocMarker -= 2 // the attribute itself has no marker
+			}
 		}
 
 		indent := line[:len(line)-len(trimmed)]
