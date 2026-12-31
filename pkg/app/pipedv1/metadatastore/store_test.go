@@ -20,7 +20,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/pipe-cd/pipecd/pkg/app/server/service/pipedservice"
 	"github.com/pipe-cd/pipecd/pkg/model"
@@ -179,5 +182,84 @@ func TestStore(t *testing.T) {
 				"stage-1-key-2": "stage-1-value-2",
 			},
 		}, ac.stages)
+	}
+}
+
+// failingAPIClient returns err for the first failures calls.
+type failingAPIClient struct {
+	fakeAPIClient
+	err      error
+	failures int
+	calls    int
+}
+
+func (c *failingAPIClient) SaveDeploymentPluginMetadata(ctx context.Context, req *pipedservice.SaveDeploymentPluginMetadataRequest, opts ...grpc.CallOption) (*pipedservice.SaveDeploymentPluginMetadataResponse, error) {
+	c.calls++
+	if c.calls <= c.failures {
+		return nil, c.err
+	}
+	return c.fakeAPIClient.SaveDeploymentPluginMetadata(ctx, req, opts...)
+}
+
+func (c *failingAPIClient) SaveStageMetadata(ctx context.Context, req *pipedservice.SaveStageMetadataRequest, opts ...grpc.CallOption) (*pipedservice.SaveStageMetadataResponse, error) {
+	c.calls++
+	if c.calls <= c.failures {
+		return nil, c.err
+	}
+	return c.fakeAPIClient.SaveStageMetadata(ctx, req, opts...)
+}
+
+func TestStore_RetrySavingMetadata(t *testing.T) {
+	t.Parallel()
+
+	testcases := []struct {
+		name      string
+		err       error
+		wantErr   bool
+		wantCalls int
+		wantSaved metadata
+	}{
+		{
+			name:      "temporary error",
+			err:       status.Error(codes.Unavailable, "control plane is restarting"),
+			wantErr:   false,
+			wantCalls: 2,
+			wantSaved: metadata{"key": "value"},
+		},
+		{
+			name:      "error that can not be retried",
+			err:       status.Error(codes.PermissionDenied, "permission denied"),
+			wantErr:   true,
+			wantCalls: 1,
+			wantSaved: nil,
+		},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			newClient := func() *failingAPIClient {
+				return &failingAPIClient{
+					fakeAPIClient: fakeAPIClient{
+						plugins: make(map[string]metadata),
+						stages:  make(map[string]metadata),
+					},
+					err:      tc.err,
+					failures: 1,
+				}
+			}
+
+			ac := newClient()
+			err := newMetadataStore(ac, &model.Deployment{}).stagePutMulti(t.Context(), "stage-1", map[string]string{"key": "value"})
+			require.Equal(t, tc.wantErr, err != nil, "err: %v", err)
+			assert.Equal(t, tc.wantCalls, ac.calls)
+			assert.Equal(t, tc.wantSaved, ac.stages["stage-1"])
+
+			ac = newClient()
+			err = newMetadataStore(ac, &model.Deployment{}).pluginPutMulti(t.Context(), "plugin-1", map[string]string{"key": "value"})
+			require.Equal(t, tc.wantErr, err != nil, "err: %v", err)
+			assert.Equal(t, tc.wantCalls, ac.calls)
+			assert.Equal(t, tc.wantSaved, ac.plugins["plugin-1"])
+		})
 	}
 }

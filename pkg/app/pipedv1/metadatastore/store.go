@@ -108,10 +108,20 @@ func (s *metadataStore) pluginPutMulti(ctx context.Context, pluginName string, m
 	s.pluginsMu.Unlock()
 
 	// Persist to the remote store.
-	_, err := s.apiClient.SaveDeploymentPluginMetadata(ctx, &pipedservice.SaveDeploymentPluginMetadataRequest{
-		DeploymentId: s.deployment.Id,
-		PluginName:   pluginName,
-		Metadata:     merged,
+	_, err := pipedservice.NewRetry(10).Do(ctx, func() (any, error) {
+		// Read the metadata again because it may have been updated while waiting for the next retry.
+		s.pluginsMu.RLock()
+		latest := s.plugins[pluginName]
+		s.pluginsMu.RUnlock()
+
+		if _, err := s.apiClient.SaveDeploymentPluginMetadata(ctx, &pipedservice.SaveDeploymentPluginMetadataRequest{
+			DeploymentId: s.deployment.Id,
+			PluginName:   pluginName,
+			Metadata:     latest,
+		}); err != nil {
+			return nil, pipedservice.NewRetriableErr(err)
+		}
+		return nil, nil
 	})
 	return err
 }
@@ -138,10 +148,20 @@ func (s *metadataStore) stagePutMulti(ctx context.Context, stageID string, md ma
 	s.stagesMu.Unlock()
 
 	// Send full list of metadata to ensure that they will be synced.
-	_, err := s.apiClient.SaveStageMetadata(ctx, &pipedservice.SaveStageMetadataRequest{
-		DeploymentId: s.deployment.Id,
-		StageId:      stageID,
-		Metadata:     merged,
+	_, err := pipedservice.NewRetry(10).Do(ctx, func() (any, error) {
+		// Read the metadata again because it may have been updated while waiting for the next retry.
+		s.stagesMu.RLock()
+		latest := s.stages[stageID]
+		s.stagesMu.RUnlock()
+
+		if _, err := s.apiClient.SaveStageMetadata(ctx, &pipedservice.SaveStageMetadataRequest{
+			DeploymentId: s.deployment.Id,
+			StageId:      stageID,
+			Metadata:     latest,
+		}); err != nil {
+			return nil, pipedservice.NewRetriableErr(err)
+		}
+		return nil, nil
 	})
 	return err
 }
