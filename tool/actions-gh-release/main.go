@@ -147,7 +147,10 @@ func _main() int {
 		log.Printf("Failed to marshal releases: %v\n", err)
 		return 1
 	}
-	os.Setenv("GITHUB_OUTPUT", fmt.Sprintf("releases=%s", string(releasesJSON)))
+	if err := setOutput("releases", string(releasesJSON)); err != nil {
+		log.Printf("Failed to set releases output: %v\n", err)
+		return 1
+	}
 	if args.OutputReleasesFilePath != "" {
 		if err := os.WriteFile(args.OutputReleasesFilePath, releasesJSON, 0644); err != nil {
 			log.Printf("Failed to write releases JSON to %s: %v\n", args.OutputReleasesFilePath, err)
@@ -181,6 +184,24 @@ func _main() int {
 
 	log.Printf("Successfully commented actions-gh-release result on pull request\n%s\n", *comment.HTMLURL)
 	return 0
+}
+
+// setOutput sets an output of the GitHub Actions step by appending it to the file
+// at GITHUB_OUTPUT. The value must be a single line.
+func setOutput(name, value string) error {
+	path := os.Getenv("GITHUB_OUTPUT")
+	if path == "" {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(f, "%s=%s\n", name, value); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 type arguments struct {
