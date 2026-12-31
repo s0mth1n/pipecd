@@ -15,6 +15,7 @@
 package cloudrun
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -164,13 +165,43 @@ func TestParseServiceManifest(t *testing.T) {
 func TestDecideRevisionName(t *testing.T) {
 	t.Parallel()
 
-	data := []byte(serviceManifest)
-	sm, err := ParseServiceManifest(data)
-	require.NoError(t, err)
+	const image = "gcr.io/pipecd/helloworld:v0.1.0"
+	require.Contains(t, serviceManifest, image)
 
-	name, err := DecideRevisionName(sm, "12345678912345678")
-	require.NoError(t, err)
-	require.Equal(t, "helloworld-v010-1234567", name)
+	testcases := []struct {
+		name  string
+		image string
+		want  string
+	}{
+		{
+			name:  "tag",
+			image: image,
+			want:  "helloworld-v010-1234567",
+		},
+		{
+			name:  "tag that makes the longest valid name",
+			image: "gcr.io/pipecd/helloworld:" + strings.Repeat("a", 44),
+			want:  "helloworld-" + strings.Repeat("a", 44) + "-1234567",
+		},
+		{
+			name:  "digest is shortened",
+			image: "gcr.io/pipecd/helloworld@sha256:1bd4d708f94fcfb58b51b3a0818edc52bcc079104fc0fa3347ff0f309f9ed8b2",
+			want:  "helloworld-1bd4d708f94fcfb58b51b3a0818edc52bcc079104fc0-1234567",
+		},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			sm, err := ParseServiceManifest([]byte(strings.Replace(serviceManifest, image, tc.image, 1)))
+			require.NoError(t, err)
+
+			got, err := DecideRevisionName(sm, "12345678912345678")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+			require.LessOrEqual(t, len(got), maxRevisionNameLength)
+		})
+	}
 }
 
 func TestFindImageTag(t *testing.T) {

@@ -150,6 +150,11 @@ func ParseServiceManifest(data []byte) (ServiceManifest, error) {
 	}, nil
 }
 
+// maxRevisionNameLength is the maximum length of a revision name that Cloud Run accepts.
+const maxRevisionNameLength = 63
+
+// DecideRevisionName returns the revision name in the format of <service>-<tag>-<commit>.
+// The tag is shortened when the name would be too long, such as for an image specified by its digest.
 func DecideRevisionName(sm ServiceManifest, commit string) (string, error) {
 	tag, err := FindImageTag(sm)
 	if err != nil {
@@ -160,7 +165,15 @@ func DecideRevisionName(sm ServiceManifest, commit string) (string, error) {
 	if len(commit) > 7 {
 		commit = commit[:7]
 	}
-	return fmt.Sprintf("%s-%s-%s", sm.Name, tag, commit), nil
+
+	name := fmt.Sprintf("%s-%s-%s", sm.Name, tag, commit)
+	// Shorten only the names that Cloud Run rejects. The names of the deployed revisions
+	// must stay the same because they are decided again for rollback and promotion.
+	if over := len(name) - maxRevisionNameLength; over > 0 {
+		tag = tag[:max(len(tag)-over, 0)]
+		name = fmt.Sprintf("%s-%s-%s", sm.Name, tag, commit)
+	}
+	return name, nil
 }
 
 func FindImageTag(sm ServiceManifest) (string, error) {
