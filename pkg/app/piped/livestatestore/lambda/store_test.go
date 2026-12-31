@@ -105,6 +105,36 @@ func TestConvertToManifest(t *testing.T) {
 			},
 		},
 		{
+			title: "sort VPC config",
+			f: &lambda.GetFunctionOutput{
+				Configuration: &types.FunctionConfiguration{
+					FunctionName: aws.String("test-function"),
+					MemorySize:   aws.Int32(128),
+					Timeout:      aws.Int32(60),
+					VpcConfig: &types.VpcConfigResponse{
+						SubnetIds:        []string{"subnet-2", "subnet-1"},
+						SecurityGroupIds: []string{"sg-2", "sg-1"},
+					},
+				},
+				Code: &types.FunctionCodeLocation{},
+			},
+			expected: provider.FunctionManifest{
+				Kind:       "LambdaFunction",
+				APIVersion: "pipecd.dev/v1beta1",
+				Spec: provider.FunctionManifestSpec{
+					Name:          "test-function",
+					Memory:        128,
+					Timeout:       60,
+					Architectures: []provider.Architecture{},
+					Layers:        []string{},
+					VPCConfig: &provider.VPCConfig{
+						SecurityGroupIDs: []string{"sg-1", "sg-2"},
+						SubnetIDs:        []string{"subnet-1", "subnet-2"},
+					},
+				},
+			},
+		},
+		{
 			title: "can skip null values",
 			f: &lambda.GetFunctionOutput{
 				Configuration: &types.FunctionConfiguration{

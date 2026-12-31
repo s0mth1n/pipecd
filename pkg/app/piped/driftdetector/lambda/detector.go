@@ -240,8 +240,9 @@ func (d *detector) checkApplication(ctx context.Context, app *model.Application,
 //   - SourceCode in headSpec
 //   - S3Bucket, S3Key, and S3ObjectVersion in headSpec
 //
-// sorts: (Lambda sorts them in liveSpec)
+// sorts: (They are sorted in liveSpec)
 //   - Architectures in headSpec
+//   - SecurityGroupIDs in headSpec
 //   - SubnetIDs in headSpec
 func ignoreAndSortParameters(headSpec provider.FunctionManifestSpec) provider.FunctionManifestSpec {
 	cloneSpec := headSpec
@@ -251,19 +252,17 @@ func ignoreAndSortParameters(headSpec provider.FunctionManifestSpec) provider.Fu
 	cloneSpec.S3Key = ""
 	cloneSpec.S3ObjectVersion = ""
 
-	// Architectures, Environments, SubnetIDs, and Tags are sorted in live states.
+	// Architectures, Environments, SecurityGroupIDs, SubnetIDs, and Tags are sorted in live states.
 	if len(headSpec.Architectures) > 1 {
 		cloneSpec.Architectures = slices.Clone(headSpec.Architectures)
 		sort.Slice(cloneSpec.Architectures, func(i, j int) bool {
 			return strings.Compare(cloneSpec.Architectures[i].Name, cloneSpec.Architectures[j].Name) < 0
 		})
 	}
-	if headSpec.VPCConfig != nil && len(headSpec.VPCConfig.SubnetIDs) > 1 {
-		cloneSubnets := slices.Clone(headSpec.VPCConfig.SubnetIDs)
-		slices.Sort(cloneSubnets)
+	if headSpec.VPCConfig != nil {
 		cloneSpec.VPCConfig = &provider.VPCConfig{
-			SecurityGroupIDs: headSpec.VPCConfig.SecurityGroupIDs,
-			SubnetIDs:        cloneSubnets,
+			SecurityGroupIDs: slices.Sorted(slices.Values(headSpec.VPCConfig.SecurityGroupIDs)),
+			SubnetIDs:        slices.Sorted(slices.Values(headSpec.VPCConfig.SubnetIDs)),
 		}
 	}
 

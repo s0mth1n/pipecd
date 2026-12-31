@@ -17,6 +17,7 @@ package lambda
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
@@ -127,9 +128,11 @@ func convertToManifest(f *lambda.GetFunctionOutput) provider.FunctionManifest {
 		m.Spec.Environments = fc.Environment.Variables
 	}
 	if fc.VpcConfig != nil {
+		// Lambda does not guarantee the order of these IDs,
+		// so sort them to be able to compare them with the ones in Git.
 		m.Spec.VPCConfig = &provider.VPCConfig{
-			SecurityGroupIDs: fc.VpcConfig.SecurityGroupIds,
-			SubnetIDs:        fc.VpcConfig.SubnetIds,
+			SecurityGroupIDs: slices.Sorted(slices.Values(fc.VpcConfig.SecurityGroupIds)),
+			SubnetIDs:        slices.Sorted(slices.Values(fc.VpcConfig.SubnetIds)),
 		}
 	}
 

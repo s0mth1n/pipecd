@@ -67,7 +67,8 @@ func TestIgnoreAndSortParameters(t *testing.T) {
 					"key2": "value2",
 				},
 				VPCConfig: &provider.VPCConfig{
-					SubnetIDs: []string{"subnet-1", "subnet-2"},
+					SecurityGroupIDs: []string{"sg-1", "sg-2"},
+					SubnetIDs:        []string{"subnet-1", "subnet-2"},
 				},
 			},
 			headSpec: provider.FunctionManifestSpec{
@@ -84,7 +85,8 @@ func TestIgnoreAndSortParameters(t *testing.T) {
 					"key1": "value1",
 				},
 				VPCConfig: &provider.VPCConfig{
-					SubnetIDs: []string{"subnet-2", "subnet-1"},
+					SecurityGroupIDs: []string{"sg-2", "sg-1"},
+					SubnetIDs:        []string{"subnet-2", "subnet-1"},
 				},
 			},
 			expectDiff: false,
