@@ -304,19 +304,23 @@ func (p *planner) buildPlan(ctx context.Context, runningDS, targetDS *common.Dep
 
 	switch strategy {
 	case model.SyncStrategy_QUICK_SYNC:
-		if stages, err := p.buildQuickSyncStages(ctx, spec); err == nil {
-			out.SyncStrategy = model.SyncStrategy_QUICK_SYNC
-			out.Summary = summary
-			out.Stages = stages
-			return out, nil
+		stages, err := p.buildQuickSyncStages(ctx, spec)
+		if err != nil {
+			return nil, err
 		}
+		out.SyncStrategy = model.SyncStrategy_QUICK_SYNC
+		out.Summary = summary
+		out.Stages = stages
+		return out, nil
 	case model.SyncStrategy_PIPELINE:
-		if stages, err := p.buildPipelineSyncStages(ctx, spec); err == nil {
-			out.SyncStrategy = model.SyncStrategy_PIPELINE
-			out.Summary = summary
-			out.Stages = stages
-			return out, nil
+		stages, err := p.buildPipelineSyncStages(ctx, spec)
+		if err != nil {
+			return nil, err
 		}
+		out.SyncStrategy = model.SyncStrategy_PIPELINE
+		out.Summary = summary
+		out.Stages = stages
+		return out, nil
 	}
 
 	return nil, fmt.Errorf("unable to plan the deployment")

@@ -18,6 +18,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -1133,6 +1134,66 @@ func TestPlanner_BuildPlan(t *testing.T) {
 			tc.expectedOutput.Stages = nil
 			out.Stages = nil
 			assert.Equal(t, tc.expectedOutput, out)
+		})
+	}
+}
+
+// brokenConfigPlugin rejects the stages because of their configuration.
+type brokenConfigPlugin struct {
+	fakePlugin
+	err error
+}
+
+func (p *brokenConfigPlugin) BuildQuickSyncStages(ctx context.Context, req *deployment.BuildQuickSyncStagesRequest, opts ...grpc.CallOption) (*deployment.BuildQuickSyncStagesResponse, error) {
+	return nil, p.err
+}
+
+func (p *brokenConfigPlugin) BuildPipelineSyncStages(ctx context.Context, req *deployment.BuildPipelineSyncStagesRequest, opts ...grpc.CallOption) (*deployment.BuildPipelineSyncStagesResponse, error) {
+	return nil, p.err
+}
+
+func TestPlanner_BuildPlan_ReturnReasonOfInvalidStages(t *testing.T) {
+	t.Parallel()
+
+	for _, strategy := range []model.SyncStrategy{model.SyncStrategy_QUICK_SYNC, model.SyncStrategy_PIPELINE} {
+		t.Run(strategy.String(), func(t *testing.T) {
+			t.Parallel()
+
+			errInvalidConfig := errors.New("approvers must be set")
+			registry, err := plugin.NewPluginRegistry(t.Context(), []plugin.Plugin{
+				{
+					Name: "plugin-1",
+					Cli: &brokenConfigPlugin{
+						fakePlugin: fakePlugin{
+							pipelineStages: []*model.PipelineStage{{Name: "WAIT_APPROVAL"}},
+						},
+						err: errInvalidConfig,
+					},
+				},
+			})
+			require.NoError(t, err)
+
+			p := &planner{
+				pluginRegistry: registry,
+				deployment: &model.Deployment{
+					Trigger: &model.DeploymentTrigger{SyncStrategy: strategy},
+				},
+				logger: zap.NewNop(),
+			}
+			targetDS := &common.DeploymentSource{
+				ApplicationConfig: []byte(`
+apiVersion: pipecd.dev/v1beta1
+kind: Application
+spec:
+  pipeline:
+    stages:
+      - name: WAIT_APPROVAL
+`),
+			}
+
+			out, err := p.buildPlan(t.Context(), nil, targetDS)
+			require.ErrorIs(t, err, errInvalidConfig)
+			assert.Nil(t, out)
 		})
 	}
 }
