@@ -188,7 +188,7 @@ spec:
 
 #### Custom OIDC Configuration
 
-If you want to set your custom endpoint without using the endpoint from the issuer, you can set the `authorization_endpoint`, `token_endpoint`, `userinfo_endpoint` in the control plane configuration.
+If you want to set your custom endpoint without using the endpoint from the issuer, you can set the `authorizationEndpoint`, `tokenEndpoint`, `userInfoEndpoint` in the control plane configuration.
 
 ```yaml
 apiVersion: "pipecd.dev/v1beta1"
@@ -205,9 +205,9 @@ spec:
         scopes:
           - openid
           - profile
-        authorization_endpoint: https://<OIDC_ADDRESS>/authorize # change to your custom endpoint
-        token_endpoint: https://<OIDC_ADDRESS>/token # change to your custom endpoint
-        userinfo_endpoint: https://<OIDC_ADDRESS>/userinfo # change to your custom endpoint
+        authorizationEndpoint: https://<OIDC_ADDRESS>/authorize # change to your custom endpoint
+        tokenEndpoint: https://<OIDC_ADDRESS>/token # change to your custom endpoint
+        userInfoEndpoint: https://<OIDC_ADDRESS>/userinfo # change to your custom endpoint
 ```
 
 ## Role-Based Access Control (RBAC)
