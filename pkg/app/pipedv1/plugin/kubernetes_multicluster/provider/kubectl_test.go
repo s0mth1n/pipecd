@@ -15,6 +15,7 @@
 package provider
 
 import (
+	"encoding/json"
 	"os"
 	"path"
 	"testing"
@@ -69,6 +70,84 @@ func kubeconfigFromRestConfig(restConfig *rest.Config) (string, error) {
 	}
 
 	return string(b), nil
+}
+
+func TestKubectl_IgnoreMessagesOnStderr(t *testing.T) {
+	t.Parallel()
+
+	restConfig := setupEnvTest(t)
+	rawKubeconfig, err := kubeconfigFromRestConfig(restConfig)
+	require.NoError(t, err)
+	kubeconfig, err := clientcmd.Load([]byte(rawKubeconfig))
+	require.NoError(t, err)
+
+	// Get the credentials from a credential plugin that also prints a warning to stderr.
+	credential, err := json.Marshal(map[string]any{
+		"apiVersion": "client.authentication.k8s.io/v1",
+		"kind":       "ExecCredential",
+		"status": map[string]string{
+			"clientCertificateData": string(restConfig.CertData),
+			"clientKeyData":         string(restConfig.KeyData),
+		},
+	})
+	require.NoError(t, err)
+	dir := t.TempDir()
+	credentialPath := path.Join(dir, "credential.json")
+	require.NoError(t, os.WriteFile(credentialPath, credential, 0600))
+	kubeconfig.AuthInfos["default-user"] = &clientcmdapi.AuthInfo{
+		Exec: &clientcmdapi.ExecConfig{
+			APIVersion:      "client.authentication.k8s.io/v1",
+			Command:         "sh",
+			Args:            []string{"-c", "echo 'WARNING: a new version is available: v2' >&2; cat " + credentialPath},
+			InteractiveMode: clientcmdapi.NeverExecInteractiveMode,
+		},
+	}
+	kubeconfigPath := path.Join(dir, "kubeconfig")
+	require.NoError(t, clientcmd.WriteToFile(*kubeconfig, kubeconfigPath))
+
+	kubectl := NewKubectl(path.Join(os.Getenv("KUBEBUILDER_ASSETS"), "kubectl"))
+	manifests := mustParseManifests(t, `
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: test
+  labels:
+    env: test
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-config
+  namespace: test
+  labels:
+    env: test
+`)
+	namespace, configMap := manifests[0], manifests[1]
+	require.NoError(t, kubectl.Apply(t.Context(), kubeconfigPath, "", namespace))
+	require.NoError(t, kubectl.Apply(t.Context(), kubeconfigPath, "test", configMap))
+
+	got, err := kubectl.Get(t.Context(), kubeconfigPath, "test", configMap.Key())
+	assert.NoError(t, err)
+	if err == nil {
+		assert.Equal(t, configMap.Key(), got.Key())
+	}
+
+	namespaced, err := kubectl.GetAll(t.Context(), kubeconfigPath, "", "env=test")
+	assert.NoError(t, err)
+	if assert.Len(t, namespaced, 1) {
+		assert.Equal(t, configMap.Key(), namespaced[0].Key())
+	}
+
+	clusterScoped, err := kubectl.GetAllClusterScoped(t.Context(), kubeconfigPath, "env=test")
+	assert.NoError(t, err)
+	if assert.Len(t, clusterScoped, 1) {
+		assert.Equal(t, namespace.Key(), clusterScoped[0].Key())
+	}
+
+	configMapKey := configMap.Key()
+	configMapKey.name = "missing"
+	_, err = kubectl.Get(t.Context(), kubeconfigPath, "test", configMapKey)
+	assert.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestKubectl_GetAll(t *testing.T) {

@@ -45,6 +45,16 @@ func NewKubectl(path string) *Kubectl {
 	}
 }
 
+// runForOutput runs the given kubectl command whose output will be parsed.
+// It returns stdout separately from stderr because kubectl can print messages to stderr even when it succeeds,
+// such as warnings and the messages of the credential plugin configured in the kubeconfig.
+func runForOutput(cmd *exec.Cmd) (stdout []byte, stderr string, err error) {
+	var buf bytes.Buffer
+	cmd.Stderr = &buf
+	stdout, err = cmd.Output()
+	return stdout, buf.String(), err
+}
+
 // Apply runs kubectl apply command with the given manifest.
 func (c *Kubectl) Apply(ctx context.Context, kubeconfig, namespace string, manifest Manifest) (err error) {
 	// TODO: record the metrics for the kubectl apply command.
@@ -215,13 +225,13 @@ func (c *Kubectl) Get(ctx context.Context, kubeconfig, namespace string, r Resou
 	args = append(args, "get", r.Kind(), r.Name(), "-o", "yaml")
 
 	cmd := exec.CommandContext(ctx, c.execPath, args...)
-	out, err := cmd.CombinedOutput()
+	out, stderr, err := runForOutput(cmd)
 
-	if strings.Contains(string(out), "(NotFound)") {
+	if strings.Contains(stderr, "(NotFound)") {
 		return Manifest{}, fmt.Errorf("not found manifest %v, (%w), %v", r, ErrNotFound, err)
 	}
 	if err != nil {
-		return Manifest{}, fmt.Errorf("failed to get: %s, %v", string(out), err)
+		return Manifest{}, fmt.Errorf("failed to get: %s, %v", stderr, err)
 	}
 	ms, err := ParseManifests(string(out))
 	if err != nil {
@@ -242,9 +252,9 @@ func (c *Kubectl) getClusterScopedAPIResources(ctx context.Context, kubeconfig s
 		args = append(args, "--kubeconfig", kubeconfig)
 	}
 	cmd := exec.CommandContext(ctx, c.execPath, args...)
-	out, err := cmd.CombinedOutput()
+	out, stderr, err := runForOutput(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get API resources: %s, %v", string(out), err)
+		return nil, fmt.Errorf("failed to get API resources: %s, %v", stderr, err)
 	}
 	lines := strings.Split(string(out), "\n")
 	resources := make([]string, 0, len(lines))
@@ -272,9 +282,9 @@ func (c *Kubectl) GetAllClusterScoped(ctx context.Context, kubeconfig string, se
 	}
 	args = append(args, "get", strings.Join(resources, ","), "-o", "yaml", "--selector", strings.Join(selector, ","))
 	cmd := exec.CommandContext(ctx, c.execPath, args...)
-	out, err := cmd.CombinedOutput()
+	out, stderr, err := runForOutput(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get cluster-scoped resources: %s, %v", string(out), err)
+		return nil, fmt.Errorf("failed to get cluster-scoped resources: %s, %v", stderr, err)
 	}
 
 	// Unmarshal the output to the list of manifests.
@@ -304,9 +314,9 @@ func (c *Kubectl) getNamespaceScopedAPIResources(ctx context.Context, kubeconfig
 		args = append(args, "--kubeconfig", kubeconfig)
 	}
 	cmd := exec.CommandContext(ctx, c.execPath, args...)
-	out, err := cmd.CombinedOutput()
+	out, stderr, err := runForOutput(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get API resources: %s, %v", string(out), err)
+		return nil, fmt.Errorf("failed to get API resources: %s, %v", stderr, err)
 	}
 	lines := strings.Split(string(out), "\n")
 	resources := make([]string, 0, len(lines))
@@ -342,15 +352,12 @@ func (c *Kubectl) GetAll(ctx context.Context, kubeconfig, namespace string, sele
 
 	cmd := exec.CommandContext(ctx, c.execPath, args...)
 
-	// use only stdout for output to prevent manifest parsing failures caused by messages on stderr, like warning messages.
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, stderr, err := runForOutput(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get namespace-scoped resources: stdout: %s, stderr: %s, %v", string(out), stderr.String(), err)
+		return nil, fmt.Errorf("failed to get namespace-scoped resources: stdout: %s, stderr: %s, %v", string(out), stderr, err)
 	}
 
-	if strings.Contains(stderr.String(), "(NotFound)") {
+	if strings.Contains(stderr, "(NotFound)") {
 		// No resources found. Return nil. This is not an error.
 		return nil, nil
 	}
