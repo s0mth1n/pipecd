@@ -129,3 +129,51 @@ func TestToolRegistry_InstallTool_CacheHit(t *testing.T) {
 
 	assert.Equal(t, out, out2)
 }
+
+func TestToolRegistry_InstallTool_CleanUpTemporaryDirs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		script  string
+		wantErr bool
+	}{
+		{
+			name:    "tool installed",
+			script:  "touch {{ .TmpDir }}/archive && touch {{ .OutPath }}",
+			wantErr: false,
+		},
+		{
+			name:    "invalid template",
+			script:  "{{ .Unknown }}",
+			wantErr: true,
+		},
+		{
+			name:    "script failed after downloading a file",
+			script:  "touch {{ .TmpDir }}/archive && exit 1",
+			wantErr: true,
+		},
+		{
+			name:    "output is not found",
+			script:  "touch {{ .TmpDir }}/archive",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			registry, err := newToolRegistry(t.TempDir())
+			require.NoError(t, err)
+			t.Cleanup(func() { registry.Close() })
+
+			_, err = registry.InstallTool(context.Background(), "tool-a", "1.0.0", tt.script)
+			assert.Equal(t, tt.wantErr, err != nil)
+
+			entries, err := os.ReadDir(registry.tmpDir)
+			require.NoError(t, err)
+			assert.Empty(t, entries)
+		})
+	}
+}

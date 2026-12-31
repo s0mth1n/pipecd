@@ -117,11 +117,13 @@ func (r *toolRegistry) installTool(ctx context.Context, name, version, script st
 	if err != nil {
 		return "", err
 	}
+	defer os.RemoveAll(filepath.Dir(outPath))
 
 	tmpDir, err := r.newTmpDir()
 	if err != nil {
 		return "", err
 	}
+	defer os.RemoveAll(tmpDir)
 
 	t, err := template.New("install script").Parse(script)
 	if err != nil {
@@ -152,14 +154,6 @@ func (r *toolRegistry) installTool(ctx context.Context, name, version, script st
 
 	if out, err := exec.CommandContext(ctx, "/bin/sh", "-c", "mv "+outPath+" "+toolPath).CombinedOutput(); err != nil {
 		return "", fmt.Errorf("failed to move the installed binary: %w, output: %s", err, string(out))
-	}
-
-	if err := os.RemoveAll(filepath.Dir(outPath)); err != nil {
-		return "", err
-	}
-
-	if err := os.RemoveAll(tmpDir); err != nil {
-		return "", err
 	}
 
 	r.mu.Lock()
