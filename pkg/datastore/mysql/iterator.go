@@ -37,6 +37,11 @@ type Iterator struct {
 // Next implementation for MySQL Iterator
 func (it *Iterator) Next(dst any) error {
 	if !it.rows.Next() {
+		// Next also returns false when the iteration was stopped by an error,
+		// e.g. a lost connection. Don't treat that as the end of the result set.
+		if err := it.rows.Err(); err != nil {
+			return err
+		}
 		return datastore.ErrIteratorDone
 	}
 	var val string
